@@ -1,0 +1,44 @@
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentation
+README*.md
+*.md
+!requirements.txt
+
+# Logs
+*.log
+
+# Database (will be mounted as volume)
+# Uncomment if you don't want to include the DB in the image
+# yugioh.db
+
+# Misc
+.DS_Store
+Thumbs.db
+nul
+
+# Scripts (optional - remove if you want these in the container)
+check_*.py
+cleanup_*.py
+fix_*.py
+migrate_*.py
