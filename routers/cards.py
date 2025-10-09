@@ -47,7 +47,10 @@ search_parser = SearchQueryParser(
         "spell_type": SpellType.name,
         "trap_type": TrapType.name,
         "name": Card.name,
-        "effect": Card.effect
+        "effect": Card.effect,
+        "archetype": Card.archetypes,
+        "link_markers": Card.link_markers,
+        "related_cards": Card.related_cards_target
     },
     text_fields=[Card.name, Card.effect]
 )
