@@ -6,7 +6,8 @@ from db import get_db_connection
 from utils.syntax_parser import SearchQueryParser
 from models import (
     Card, Attribute, Frame, CardType, MonsterType, MonsterSubtype,
-    SpellType, TrapType, BanStatus
+    SpellType, TrapType, BanStatus, Archetype, LinkMarkerDirection, CardLinkMarkerDirection,
+    CardArchetype, CardSet, Set, Rarity
 )
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
@@ -68,6 +69,10 @@ async def search_cards(request: Request, q: str = Query(None), page: int = Query
         .outerjoin(MonsterSubtype, Card.monster_subtype_id == MonsterSubtype.monster_subtype_id)
         .outerjoin(SpellType, Card.spell_type_id == SpellType.spell_type_id)
         .outerjoin(TrapType, Card.trap_type_id == TrapType.trap_type_id)
+        .outerjoin(CardArchetype, Card.card_id == CardArchetype.card_id)
+        .outerjoin(Archetype, CardArchetype.archetype_id == Archetype.archetype_id)
+        .outerjoin(CardLinkMarkerDirection, Card.card_id == CardLinkMarkerDirection.card_id)
+        .outerjoin(LinkMarkerDirection, CardLinkMarkerDirection.link_marker_direction_id == LinkMarkerDirection.link_marker_direction_id)
     )
 
     # Apply search conditions to base query
@@ -89,7 +94,11 @@ async def search_cards(request: Request, q: str = Query(None), page: int = Query
         selectinload(Card.spell_type),
         selectinload(Card.trap_type),
         selectinload(Card.tcg_ban),
-        selectinload(Card.ocg_ban)
+        selectinload(Card.ocg_ban),
+        selectinload(Card.archetypes).selectinload(CardArchetype.archetype),
+        selectinload(Card.link_markers).selectinload(CardLinkMarkerDirection.link_marker_direction),
+        selectinload(Card.sets).selectinload(CardSet.set),
+        selectinload(Card.sets).selectinload(CardSet.rarity)
     ).offset(offset).limit(limit)
 
     result = await db.execute(results_query)
@@ -121,7 +130,11 @@ async def get_card(passcode: int, request: Request, db: AsyncSession = Depends(g
             selectinload(Card.spell_type),
             selectinload(Card.trap_type),
             selectinload(Card.tcg_ban),
-            selectinload(Card.ocg_ban)
+            selectinload(Card.ocg_ban),
+            selectinload(Card.archetypes).selectinload(CardArchetype.archetype),
+            selectinload(Card.link_markers).selectinload(CardLinkMarkerDirection.link_marker_direction),
+            selectinload(Card.sets).selectinload(CardSet.set),
+            selectinload(Card.sets).selectinload(CardSet.rarity)
         )
     )
 
