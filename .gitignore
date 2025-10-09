@@ -34,13 +34,9 @@ env/
 *.swo
 *~
 
- Database
-*.db
-*.db-journal
-*.db.bak4
-*.sqlite
-*.sqlite3
-*.db-*
+# DATABASE
+*.db-shm
+*.db-wal
 
 # Environment variables
 .env
