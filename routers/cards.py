@@ -48,32 +48,62 @@ search_parser = SearchQueryParser(
         "spell_type": SpellType.name,
         "trap_type": TrapType.name,
         "name": Card.name,
-        "effect": Card.effect,
-        "archetype": Card.archetypes,
-        "link_markers": Card.link_markers,
-        "related_cards": Card.related_cards_target
+        "effect": Card.effect
     },
-    text_fields=[Card.name, Card.effect]
+    text_fields=[Card.name, Card.effect],
+    relationship_fields={
+        "archetype": (CardArchetype, Archetype, "archetype_id", Archetype.name),
+        "link_marker": (CardLinkMarkerDirection, LinkMarkerDirection, "link_marker_direction_id", LinkMarkerDirection.direction),
+        "set": (CardSet, Set, "set_id", Set.name)
+    }
 )
 
 
 @router.get("/search")
 async def search_cards(request: Request, q: str = Query(None), page: int = Query(1), limit: int = Query(10), db: AsyncSession = Depends(get_db_connection)):
-    # Build base query with joins for filtering
-    base_query = (
-        select(Card)
-        .outerjoin(Attribute, Card.attribute_id == Attribute.attribute_id)
-        .outerjoin(Frame, Card.frame_id == Frame.frame_id)
-        .join(CardType, Card.card_type_id == CardType.card_type_id)
-        .outerjoin(MonsterType, Card.monster_type_id == MonsterType.monster_type_id)
-        .outerjoin(MonsterSubtype, Card.monster_subtype_id == MonsterSubtype.monster_subtype_id)
-        .outerjoin(SpellType, Card.spell_type_id == SpellType.spell_type_id)
-        .outerjoin(TrapType, Card.trap_type_id == TrapType.trap_type_id)
-        .outerjoin(CardArchetype, Card.card_id == CardArchetype.card_id)
-        .outerjoin(Archetype, CardArchetype.archetype_id == Archetype.archetype_id)
-        .outerjoin(CardLinkMarkerDirection, Card.card_id == CardLinkMarkerDirection.card_id)
-        .outerjoin(LinkMarkerDirection, CardLinkMarkerDirection.link_marker_direction_id == LinkMarkerDirection.link_marker_direction_id)
-    )
+    # Build base query
+    base_query = select(Card).distinct()
+
+    # Parse query to determine which joins are needed
+    parsed = search_parser.parse(q) if q else {'filters': [], 'freetext': []}
+
+    # Add joins only for fields that are being filtered
+    join_map = {
+        'attribute': (Attribute, Card.attribute_id == Attribute.attribute_id),
+        'frame': (Frame, Card.frame_id == Frame.frame_id),
+        'card_type': (CardType, Card.card_type_id == CardType.card_type_id),
+        'monster_type': (MonsterType, Card.monster_type_id == MonsterType.monster_type_id),
+        'monster_subtype': (MonsterSubtype, Card.monster_subtype_id == MonsterSubtype.monster_subtype_id),
+        'spell_type': (SpellType, Card.spell_type_id == SpellType.spell_type_id),
+        'trap_type': (TrapType, Card.trap_type_id == TrapType.trap_type_id),
+        'archetype': [
+            (CardArchetype, Card.card_id == CardArchetype.card_id),
+            (Archetype, CardArchetype.archetype_id == Archetype.archetype_id)
+        ],
+        'link_marker': [
+            (CardLinkMarkerDirection, Card.card_id == CardLinkMarkerDirection.card_id),
+            (LinkMarkerDirection, CardLinkMarkerDirection.link_marker_direction_id == LinkMarkerDirection.link_marker_direction_id)
+        ],
+        'set': [
+            (CardSet, Card.card_id == CardSet.card_id),
+            (Set, CardSet.set_id == Set.set_id)
+        ]
+    }
+
+    joined_tables = set()
+    for filter_item in parsed['filters']:
+        field = filter_item['field']
+        if field in join_map and field not in joined_tables:
+            join_info = join_map[field]
+            if isinstance(join_info, list):
+                # Multiple joins for relationship fields
+                for table, condition in join_info:
+                    base_query = base_query.outerjoin(table, condition)
+            else:
+                # Single join for simple fields
+                table, condition = join_info
+                base_query = base_query.outerjoin(table, condition)
+            joined_tables.add(field)
 
     # Apply search conditions to base query
     filtered_query = search_parser.apply_to_query(base_query, q)

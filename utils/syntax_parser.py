@@ -25,7 +25,7 @@ class SearchQueryParser:
     # Regex pattern to match field:value pairs (handles quoted values with spaces)
     FIELD_PATTERN = re.compile(r'(-?)(\w+):(=?)(?:"([^"]*)"|\'([^\']*)\'|([^\s]+))')
 
-    def __init__(self, field_mappings: Dict[str, Any], text_fields: List[Any]):
+    def __init__(self, field_mappings: Dict[str, Any], text_fields: List[Any], relationship_fields: Optional[Dict[str, tuple]] = None):
         """
         Initialize the parser.
 
@@ -34,9 +34,12 @@ class SearchQueryParser:
                            e.g., {'author': User.username, 'status': Issue.status}
             text_fields: List of SQLAlchemy columns to search for free-text terms
                         e.g., [Issue.title, Issue.description]
+            relationship_fields: Dict mapping field names to (relationship_attr, target_column) tuples
+                                e.g., {'archetype': (Card.archetypes, Archetype.name)}
         """
         self.field_mappings = field_mappings
         self.text_fields = text_fields
+        self.relationship_fields = relationship_fields or {}
 
     def parse(self, query_string: str) -> Dict[str, Any]:
         """
@@ -63,8 +66,8 @@ class SearchQueryParser:
             if operator:
                 value = operator + value
 
-            # Only process if field is in our allowed mappings
-            if field in self.field_mappings:
+            # Only process if field is in our allowed mappings or relationship fields
+            if field in self.field_mappings or field in self.relationship_fields:
                 filters.append({
                     'field': field,
                     'value': value,
@@ -94,9 +97,16 @@ class SearchQueryParser:
             field = filter_item['field']
             value = filter_item['value']
             negated = filter_item['negated']
-            column = self.field_mappings[field]
 
-            condition = self._build_field_condition(column, value)
+            # Check if this is a relationship field
+            if field in self.relationship_fields:
+                # For relationship fields, we expect explicit joins to be set up
+                # and the last element is the target column to filter on
+                _, _, _, target_column = self.relationship_fields[field]
+                condition = self._build_field_condition(target_column, value)
+            else:
+                column = self.field_mappings[field]
+                condition = self._build_field_condition(column, value)
 
             if negated:
                 condition = not_(condition)
