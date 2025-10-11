@@ -13,27 +13,27 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 
 field_mappings = {
-        'passcode': Card.passcode,
-        "konami_id": Card.konami_id,
-        'tcg_date': Card.tcg_date,
-        'ocg_date': Card.ocg_date,
-        "atk": Card.atk,
-        "def": Card.def_,
-        "level": Card.level,
-        "link_rating": Card.link_rating,
-        "pendulum_scale": Card.pendulum_scale,
-        "genesys_points": Card.genesys_points,
-        "master_duel_rarity": Card.master_duel_rarity,
-        "attribute": Attribute.name,
-        "frame": Frame.name,
-        "card_type": CardType.name,
-        "monster_type": MonsterType.name,
-        "monster_subtype": MonsterSubtype.name,
-        "spell_type": SpellType.name,
-        "trap_type": TrapType.name,
-        "name": Card.name,
-        "effect": Card.effect
-    }
+    'passcode': Card.passcode,
+    "konami_id": Card.konami_id,
+    'tcg_date': Card.tcg_date,
+    'ocg_date': Card.ocg_date,
+    "atk": Card.atk,
+    "def": Card.def_,
+    "level": Card.level,
+    "link_rating": Card.link_rating,
+    "pendulum_scale": Card.pendulum_scale,
+    "genesys_points": Card.genesys_points,
+    "master_duel_rarity": Card.master_duel_rarity,
+    "attribute": Attribute.name,
+    "frame": Frame.name,
+    "card_type": CardType.name,
+    "monster_type": MonsterType.name,
+    "monster_subtype": MonsterSubtype.name,
+    "spell_type": SpellType.name,
+    "trap_type": TrapType.name,
+    "name": Card.name,
+    "effect": Card.effect
+}
 
 router = APIRouter(prefix="/cards", tags=["Cards"])
 
@@ -45,16 +45,19 @@ def add_image_url(card, request: Request):
         card.image_url = None
     return card
 
+
 # Initialize parser with field mappings
 search_parser = SearchQueryParser(
     field_mappings=field_mappings,
     text_fields=[Card.name, Card.effect],
     relationship_fields={
         "archetype": (CardArchetype, Archetype, "archetype_id", Archetype.name),
-        "link_marker": (CardLinkMarkerDirection, LinkMarkerDirection, "link_marker_direction_id", LinkMarkerDirection.direction),
+        "link_marker": (CardLinkMarkerDirection, LinkMarkerDirection, "link_marker_direction_id",
+                        LinkMarkerDirection.direction),
         "set": (CardSet, Set, "set_id", Set.name)
     }
 )
+
 
 @router.get("/sort_options")
 async def get_sort_options():
@@ -95,7 +98,8 @@ async def search_cards(
         ],
         'link_marker': [
             (CardLinkMarkerDirection, Card.card_id == CardLinkMarkerDirection.card_id),
-            (LinkMarkerDirection, CardLinkMarkerDirection.link_marker_direction_id == LinkMarkerDirection.link_marker_direction_id)
+            (LinkMarkerDirection,
+             CardLinkMarkerDirection.link_marker_direction_id == LinkMarkerDirection.link_marker_direction_id)
         ],
         'set': [
             (CardSet, Card.card_id == CardSet.card_id),
