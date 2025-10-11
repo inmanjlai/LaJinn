@@ -12,19 +12,7 @@ from models import (
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 
-router = APIRouter(prefix="/cards", tags=["Cards"])
-
-
-def add_image_url(card, request: Request):
-    if card.passcode:
-        card.image_url = f"https://cardimages.manjlai.dev/card_images/{card.passcode}.webp"
-    else:
-        card.image_url = None
-    return card
-
-# Initialize parser with field mappings
-search_parser = SearchQueryParser(
-    field_mappings={
+field_mappings = {
         'passcode': Card.passcode,
         "konami_id": Card.konami_id,
         'tcg_date': Card.tcg_date,
@@ -45,7 +33,21 @@ search_parser = SearchQueryParser(
         "trap_type": TrapType.name,
         "name": Card.name,
         "effect": Card.effect
-    },
+    }
+
+router = APIRouter(prefix="/cards", tags=["Cards"])
+
+
+def add_image_url(card, request: Request):
+    if card.passcode:
+        card.image_url = f"https://cardimages.manjlai.dev/card_images/{card.passcode}.webp"
+    else:
+        card.image_url = None
+    return card
+
+# Initialize parser with field mappings
+search_parser = SearchQueryParser(
+    field_mappings=field_mappings,
     text_fields=[Card.name, Card.effect],
     relationship_fields={
         "archetype": (CardArchetype, Archetype, "archetype_id", Archetype.name),
@@ -54,9 +56,24 @@ search_parser = SearchQueryParser(
     }
 )
 
+@router.get("/sort_options")
+async def get_sort_options():
+    return {
+        "fields": list(field_mappings.keys()),
+        "sort_dirs": ["asc", "desc"]
+    }
+
 
 @router.get("/search")
-async def search_cards(request: Request, q: str = Query(None), page: int = Query(1), limit: int = Query(10), db: AsyncSession = Depends(get_db_connection)):
+async def search_cards(
+        request: Request,
+        q: str = Query(None),
+        page: int = Query(1),
+        limit: int = Query(30),
+        db: AsyncSession = Depends(get_db_connection),
+        sort_by: str = Query("name"),
+        sort_dir: str = Query("asc")
+):
     # Build base query
     base_query = select(Card).distinct()
 
@@ -104,14 +121,41 @@ async def search_cards(request: Request, q: str = Query(None), page: int = Query
     # Apply search conditions to base query
     filtered_query = search_parser.apply_to_query(base_query, q)
 
-    # Count query (without pagination)
-    count_query = select(func.count()).select_from(filtered_query.subquery())
-    total_result = await db.execute(count_query)
-    total = total_result.scalar()
-
-    # Results query (with pagination and eager loading)
+    # Pagination
     offset = (page - 1) * limit
-    results_query = filtered_query.options(
+
+    # Handle sorting
+    if sort_by not in field_mappings:
+        sort_by = "name"
+    try:
+        sort_column = field_mappings[sort_by]
+    except AttributeError:
+        sort_column = Card.name
+
+    if sort_dir.lower() == "desc":
+        sort_column = sort_column.desc()
+    else:
+        sort_column = sort_column.asc()
+
+    # Add join for sorting if needed and not already joined
+    sort_join_requirements = {
+        'attribute': (Attribute, Card.attribute_id == Attribute.attribute_id),
+        'frame': (Frame, Card.frame_id == Frame.frame_id),
+        'card_type': (CardType, Card.card_type_id == CardType.card_type_id),
+        'monster_type': (MonsterType, Card.monster_type_id == MonsterType.monster_type_id),
+        'monster_subtype': (MonsterSubtype, Card.monster_subtype_id == MonsterSubtype.monster_subtype_id),
+        'spell_type': (SpellType, Card.spell_type_id == SpellType.spell_type_id),
+        'trap_type': (TrapType, Card.trap_type_id == TrapType.trap_type_id),
+    }
+
+    if sort_by in sort_join_requirements and sort_by not in joined_tables:
+        table, condition = sort_join_requirements[sort_by]
+        filtered_query = filtered_query.outerjoin(table, condition)
+
+    # Single query with window function for count + results
+    results_query = filtered_query.add_columns(
+        func.count().over().label('total_count')
+    ).options(
         selectinload(Card.attribute),
         selectinload(Card.frame),
         selectinload(Card.card_type),
@@ -125,10 +169,14 @@ async def search_cards(request: Request, q: str = Query(None), page: int = Query
         selectinload(Card.link_markers).selectinload(CardLinkMarkerDirection.link_marker_direction),
         selectinload(Card.sets).selectinload(CardSet.set),
         selectinload(Card.sets).selectinload(CardSet.rarity)
-    ).offset(offset).limit(limit)
+    ).offset(offset).limit(limit).order_by(sort_column)
 
     result = await db.execute(results_query)
-    cards = result.scalars().all()
+    rows = result.all()
+
+    # Extract total and cards
+    total = rows[0].total_count if rows else 0
+    cards = [row[0] for row in rows]  # row[0] is the Card object, row.total_count is the count
 
     # Add image URLs to each card
     cards_with_images = [add_image_url(card, request) for card in cards]
@@ -138,7 +186,9 @@ async def search_cards(request: Request, q: str = Query(None), page: int = Query
         "count": len(cards_with_images),
         "total": total,
         "page": page,
-        "pages": (total + limit - 1) // limit
+        "pages": (total + limit - 1) // limit,
+        "sort_by": sort_by,
+        "sort_dir": sort_dir,
     }
 
 

@@ -80,7 +80,6 @@ class SearchQueryParser:
         # Split remaining text into words for free-text search
         freetext = [word.strip() for word in remaining_text.split() if word.strip()]
 
-        print("Filters:", filters, "freetext:", freetext)
         return {'filters': filters, 'freetext': freetext}
 
     def build_conditions(self, parsed: Dict[str, Any]) -> List[Any]:
