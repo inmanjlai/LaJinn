@@ -54,3 +54,4 @@ nul
 
 # Project specific
 static/card_images/
+static/card_images*

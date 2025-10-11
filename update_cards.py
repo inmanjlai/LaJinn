@@ -290,6 +290,18 @@ async def update_database():
     print(f"  - New cards added: {new_cards_count}")
     print(f"  - Images downloaded to: {image_dir}")
 
+    # Upload images to R2
+    print("\n" + "=" * 60)
+    print("Starting upload to Cloudflare R2...")
+    print("=" * 60)
+
+    try:
+        from upload_to_r2 import upload_images
+        upload_images(skip_existing=True, dry_run=False)
+    except Exception as e:
+        print(f"✗ Error uploading to R2: {e}")
+        print("You can manually run upload_to_r2.py later to upload images.")
+
 
 if __name__ == "__main__":
     asyncio.run(update_database())

@@ -17,11 +17,7 @@ router = APIRouter(prefix="/cards", tags=["Cards"])
 
 def add_image_url(card, request: Request):
     if card.passcode:
-        image_path = f"static/card_images/{card.passcode}.jpg"
-        if os.path.exists(image_path):
-            card.image_url = f"{request.url.scheme}://{request.url.netloc}/static/card_images/{card.passcode}.jpg"
-        else:
-            card.image_url = None
+        card.image_url = f"https://cardimages.manjlai.dev/card_images/{card.passcode}.webp"
     else:
         card.image_url = None
     return card
